@@ -7,3 +7,4 @@ Thumbs.db
 .local/
 dist/cg-assets/
 dist/dialogue/records/
+dist/dialogue/visual-audit.json

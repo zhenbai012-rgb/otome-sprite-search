@@ -31,6 +31,11 @@
     const variant=choices[Math.min(index,choices.length-1)];
     return variant.visible===false?null:{...record,...variant};
   }
+  function records(snapshot){
+    const result=[...(snapshot.backgrounds||[]),...(snapshot.characters||[]),...(snapshot.face?[snapshot.face]:[])];
+    if(!snapshot.backgrounds?.length&&snapshot.background)result.unshift(snapshot.background);
+    return result;
+  }
   function paginate(text,measure,width,maxLines){
     const chars=Array.from(String(text)),pages=[];let start=0,line='',lines=1;
     width=Math.max(1,width);maxLines=Math.max(1,Math.floor(maxLines));
@@ -49,7 +54,7 @@
     return pages.length?pages:[''];
   }
   function layer(record,assets,index,kind){
-    const picked=choose(record,index);if(!picked)return null;
+    const picked=choose(record,index);if(!picked||picked.visible===false)return null;
     const asset=assets[picked.asset],fill=solid(picked.raw);
     if(!asset&&!fill)return null;
     const p=picked.layout||{},width=number(asset?.width,1280),height=number(asset?.height,720);
@@ -66,32 +71,51 @@
       approximate:!picked.layout||(asset?.kind==='game'&&!asset.crop)||['z','ax','ay','az','rotx','roty'].some(k=>number(p[k])!==0)||['x','y','scalex','scaley','rotz'].some(k=>p[k]!=null&&!Number.isFinite(number(p[k],NaN))),mode:p.mode||'auto'};
   }
   function plan(snapshot,assets,options={}){
-    const index=options.variant||0,records=[...(snapshot.backgrounds||[]),...(snapshot.characters||[]),...(snapshot.face?[snapshot.face]:[])];
-    if(!snapshot.backgrounds?.length&&snapshot.background)records.unshift(snapshot.background);
-    const layers=[],missing=[];let variants=1;
-    for(const record of records){
+    const index=options.variant||0,source=records(snapshot);
+    const layers=[],missing=[],missingDetails=[];let variants=1;
+    for(const record of source){
       variants=Math.max(variants,alternatives(record).length||1);
       const kind=record.slot?.startsWith('chara')?'character':record.slot==='face'?'face':'background';
       const item=layer(record,assets,index,kind);
       if(item)layers.push(item);
-      else if(choose(record,index)&&!solid(choose(record,index).raw))missing.push(record.slot);
+      else{
+        const picked=choose(record,index);
+        if(picked&&picked.visible!==false&&!solid(picked.raw)){
+          missing.push(record.slot);
+          const evidence=(snapshot.unresolved||[]).find(row=>row.slot===record.slot&&row.resource===picked.raw);
+          missingDetails.push({slot:record.slot,resource:picked.raw||'',asset:picked.asset||null,
+            reason:evidence?.dynamic?'dynamic_reference':evidence?.nativeExists?'not_published':evidence?.nativeExists===false?'source_not_found':'unmapped'});
+        }
+      }
     }
     layers.sort((a,b)=>a.priority-b.priority||a.slot.localeCompare(b.slot));
     const camera=snapshot.camera||{},zx=number(camera.zoomx,100)/100,zy=number(camera.zoomy,100)/100,angle=number(camera.rotz);
     const cameraTransform=`translate(640 360) rotate(${-angle}) scale(${zx} ${zy}) translate(-640 -360)`;
-    return {width:1280,height:720,layers,missing,variants,cameraTransform,cameraMin:number(camera.pri1,-100),cameraMax:number(camera.pri2,999),
+    const hasScene=layers.some(item=>item.kind==='character'||item.slot?.startsWith('bg'));
+    const missingScene=missingDetails.some(item=>/^(bg|chara)/.test(item.slot));
+    const status=missingScene&&!hasScene?'missing_scene':missing.length?'partial':!source.length?'no_state':!layers.length?'hidden':'ready';
+    return {width:1280,height:720,layers,missing,missingDetails,status,hasScene,variants,cameraTransform,cameraMin:number(camera.pri1,-100),cameraMax:number(camera.pri2,999),
       approximate:Boolean(snapshot.incomplete||snapshot.conditional||missing.length||layers.some(l=>l.approximate)||number(camera.ax)||number(camera.ay)),
       message:snapshot.message||{}};
+  }
+  function statusText(plan){
+    if(plan.status==='missing_scene')return '本段画面原图尚未收录，暂时只能显示已收录素材与台词';
+    if(plan.status==='no_state')return '本段未记录可确认的画面状态';
+    if(plan.status==='hidden')return '当前分支没有可显示的图层';
+    if(plan.status==='partial')return '部分画面素材尚未收录或无法确定';
+    return '';
   }
   function preferredVariant(snapshot,assets,options={}){
     const initial=plan(snapshot,assets,{...options,variant:0});
     if(options.asset){
       for(let i=0;i<initial.variants;i++)if(plan(snapshot,assets,{...options,variant:i}).layers.some(layer=>layer.asset===options.asset))return i;
     }
+    if(initial.hasScene)return 0;
+    for(let i=1;i<initial.variants;i++)if(plan(snapshot,assets,{...options,variant:i}).hasScene)return i;
     if(initial.layers.length)return 0;
     for(let i=1;i<initial.variants;i++)if(plan(snapshot,assets,{...options,variant:i}).layers.length)return i;
     return 0;
   }
-  const api={number,color,anchor,solid,choose,layer,plan,paginate,preferredVariant};root.DialogueSceneLayout=api;
+  const api={number,color,anchor,solid,choose,records,layer,plan,statusText,paginate,preferredVariant};root.DialogueSceneLayout=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof self==='undefined'?globalThis:self);

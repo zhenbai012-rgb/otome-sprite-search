@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>画面核对报告 · 近月档案</title>
+<style>
+body{max-width:1180px;margin:32px auto;padding:0 20px;font:15px/1.7 system-ui,sans-serif;color:#362c43;background:#f6f3fa}a{color:#715187}h1{font-size:28px}h2{font-size:20px;margin-top:32px}p{max-width:900px}label{display:inline-block;margin:0 16px 12px 0}input,select{font:inherit;padding:5px;max-width:100%}.scroll{overflow:auto}table{border-collapse:collapse;background:#fff;width:100%;font-size:13px}th,td{padding:10px;border:1px solid #e5ddec;text-align:left;vertical-align:top}th{white-space:nowrap}td.code{overflow-wrap:anywhere;min-width:170px}details{margin:8px 0}summary{cursor:pointer}#status{color:#715187}button{font:inherit;padding:7px 20px;margin-top:12px}small{color:#706477}ul{padding-left:20px}
+</style><script src="visual-audit.js" defer></script></head>
+<body>
+<nav><a href="./">← 台词搜索</a></nav>
+<h1>画面核对报告</h1>
+<p>逐段核对六部作品的中日文画面状态、素材引用和分支。此报告检查公开资料能否组成画面；不等同于逐帧核对原游戏的动画、镜头或像素。</p>
+<p id="status" role="status">正在读取核对结果…</p>
+<p>统计列使用默认预览分支，原因列表检查所有候选分支。“无可绘制图层”表示连背景、人物与头像都无法绘制；“主画面缺图”也包括仅剩头像或特效的情况。“部分缺图”表示已有主画面，其他资源仍缺失。这些列有交集，不可相加。没有画面状态的段落不能仅凭本报告判断为正常黑屏。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>段落</th><th>无可绘制图层</th><th>主画面缺图</th><th>部分缺图</th><th>无画面状态</th></tr></thead><tbody id="totals"></tbody></table></div>
+<h2>逐章节检查</h2>
+<label>语言 <select id="language"><option value="zh">中文</option><option value="ja">日文</option></select></label>
+<label>作品 <select id="work"><option value="">六部作品</option></select></label>
+<label>章节 <input id="query" type="search" placeholder="例如：糜烂的我们的去向"></label>
+<label><input id="problems" type="checkbox" checked> 只看缺图或缺少状态的章节</label>
+<p id="scene-count"></p><div class="scroll"><table><thead><tr><th>作品 / 章节</th><th>段落</th><th>无可绘制图层</th><th>主画面缺图</th><th>部分缺图</th><th>无画面状态</th><th>原因与台词位置</th></tr></thead><tbody id="scenes"></tbody></table></div>
+<button id="more" type="button" hidden>继续显示</button>
+<h2>缺失资源</h2>
+<p>“未收入网站”依据原提取记录中的存在标记；记录没有说明具体遗漏原因，不能据此认定图片内容或恢复原图。下表与上方语言、作品、章节筛选联动。</p>
+<div class="scroll"><table><thead><tr><th>作品</th><th>资源</th><th>原因</th><th>受影响段落</th><th>场景</th></tr></thead><tbody id="resources"></tbody></table></div>
+<p><a href="visual-audit.json" download>下载完整核对数据 JSON</a> · 台词序号从 1 开始，链接直接打开对应原句。</p>
+</body></html>

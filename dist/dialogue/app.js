@@ -92,7 +92,7 @@
     const plan=sceneView.render(snapshot,assetCache?.assets||{},{work:currentResult.work,title:currentScene.title,kind:row[3],speaker:person(currentScene,row[2]),text:row[1]});
     const select=$('screen-variant');select.replaceChildren(...Array.from({length:plan.variants},(_,i)=>new Option('画面 '+(i+1),String(i))));select.value=String(sceneView.variant);
     $('screen-variant-label').hidden=plan.variants<2;
-    const notes=[];if(snapshot.conditional)notes.push('含分支画面');if(plan.missing.length)notes.push('部分素材尚未匹配');else if(plan.approximate)notes.push('部分演出为静态近似');
+    const notes=[];if(snapshot.conditional)notes.push('含分支画面');const explanation=DialogueSceneLayout.statusText(plan);if(explanation)notes.push(explanation);else if(plan.approximate)notes.push('部分演出为静态近似');
     $('screen-note').textContent=notes.join(' · ');$('screen-note').hidden=!notes.length;
     $('screen-title').textContent=workMap.get(currentResult.work).short+' · '+currentScene.title;
     if(document.querySelector('.material-details').open)renderMaterials(row);
@@ -115,7 +115,8 @@
     if(snapshot.conditional)note.push('画面含条件分支，列出可确认的素材。');
     if(snapshot.incomplete)note.push('部分画面受动态演出影响。');
     if(!currentScene.inheritedStateKnown&&row[0]===0)note.push('开场可能承接上一场景的画面。');
-    if(snapshot.unresolved?.length)note.push(`${snapshot.unresolved.length} 项素材尚待对应。`);
+    const reasons={not_published:'原图未收入网站素材库',source_not_found:'提取记录中未找到原图',dynamic_reference:'动态资源名尚无法确定',unmapped:'素材未建立对应'};
+    for(const missing of plan.missingDetails)note.push(`${missing.resource||missing.slot}：${reasons[missing.reason]}。`);
     $('visual-note').textContent=note.join(' ');$('visual-note').hidden=!note.length;
   }
   function renderChoices(row) {
@@ -202,7 +203,7 @@
   $('reading-start').addEventListener('click',()=>{if(currentScene)reader.locate(currentScene,currentResult,currentScene.rows[0][0],true);});
   $('reading-match').addEventListener('click',()=>{if(!matchedResult)return;const block=reader.blocks.find(b=>b.scene.id===matchedResult.scene);if(block)reader.locate(block.scene,matchedResult,matchedResult.ordinal,true);else openScene(matchedResult,true);});
   $('show-visual').addEventListener('click',()=>{const hidden=$('scene-content').classList.toggle('visual-hidden');$('show-visual').setAttribute('aria-expanded',String(!hidden));if(!hidden&&currentScene)renderVisual(currentScene.rows.find(row=>row[0]===currentOrdinal));});
-  $('screen-variant').addEventListener('change',()=>{sceneView.setVariant(Number($('screen-variant').value));if(document.querySelector('.material-details').open&&currentScene)renderMaterials(currentScene.rows.find(row=>row[0]===currentOrdinal));});
+  $('screen-variant').addEventListener('change',()=>{sceneView.variant=Number($('screen-variant').value);if(currentScene)renderVisual(currentScene.rows.find(row=>row[0]===currentOrdinal));});
   $('screen-text').addEventListener('click',()=>$('screen-text').setAttribute('aria-pressed',String(sceneView.toggleText())));
   for(const prefix of ['screen','large']){
     $(prefix+'-page-prev').addEventListener('click',()=>sceneView.setPage(sceneView.page-1));

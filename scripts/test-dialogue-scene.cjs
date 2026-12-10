@@ -80,6 +80,24 @@ for(const kind of [0,1]){
  assert.ok(face);assert.equal(face.x,188);assert.equal(face.y,720);assert.equal(face.ax,139);assert.equal(face.ay,220);
 }
 assert.equal(layout.plan({face:{slot:'face',alternatives:[{visible:false,asset:'portrait'}]}},portraitAssets).layers.length,0,'Keep explicit script visibility');
+assert.equal(layout.plan({face:{slot:'face',visible:false,asset:'portrait'}},portraitAssets).layers.length,0,'Explicit visibility also applies to a single state');
+const absentCg={backgrounds:[{slot:'bg01',raw:'ev_2ndFD2/ATR14A'}],face:portrait,unresolved:[{slot:'bg01',resource:'ev_2ndFD2/ATR14A',nativeExists:true,dynamic:false}]};
+const missingPlan=layout.plan(absentCg,portraitAssets);
+assert.equal(missingPlan.status,'missing_scene','A portrait must not hide a missing main CG');
+assert.equal(missingPlan.missingDetails[0].reason,'not_published');
+assert.equal(missingPlan.missingDetails[0].resource,'ev_2ndFD2/ATR14A');
+assert.equal(layout.plan({backgrounds:[],characters:[]},{}).status,'no_state');
+assert.equal(layout.plan({backgrounds:[{slot:'bg01',raw:'bg/BG_bl'}]},{}).status,'ready','An explicit black frame is drawable, not a missing image');
+assert.equal(layout.plan({backgrounds:[{slot:'bg01',alternatives:[{visible:false}]}]},{}).status,'hidden');
+const missingEffect=layout.plan({backgrounds:[{slot:'bg01',asset:'a'},{slot:'ef01',raw:'effect/missing'}]},sprites);
+assert.equal(missingEffect.status,'partial');assert.ok(missingEffect.hasScene);
+const portraitBranch={...absentCg,backgrounds:[{slot:'bg01',alternatives:[{raw:'missing'},{asset:'a',visible:true}]}]};
+assert.equal(layout.preferredVariant(portraitBranch,{...sprites,...portraitAssets}),1,'Prefer an available scene to a branch with only a portrait');
+for(const language of ['zh','ja']){
+ const example=read(manifest.sceneFiles['06-'+language+'/1ec02ffebf291c32']);
+ assert.equal(example.rows.length,39);
+ for(const row of example.rows){const plan=layout.plan(example.states[row[5]],assets);assert.equal(plan.status,'missing_scene');assert.ok(plan.missingDetails.some(r=>r.resource==='ev_2ndFD2/ATR14A'&&r.reason==='not_published'));}
+}
 const cgBranches={backgrounds:[{slot:'bg01',alternatives:[{asset:'cg-a'},{asset:'cg-b'}]}]},cgBranchAssets={'cg-a':{width:1280,height:720},'cg-b':{width:1280,height:720}};
 assert.equal(layout.preferredVariant(cgBranches,cgBranchAssets,{asset:'cg-b'}),1,'A CG link must select its actual conditional frame');
 assert.equal(layout.preferredVariant(cgBranches,cgBranchAssets,{asset:'not-in-this-frame'}),0,'Other context lines keep their regular default branch');

@@ -7,7 +7,7 @@
   class SceneView{
     constructor(element,options={}){
       this.element=element;this.resolve=options.resolve||((url)=>url);this.prefix='live-scene-'+(++instances)+'-';this.cache=new Map();this.variant=0;this.textVisible=true;this.key='';this.ticket=0;
-      this.onPageChange=options.onPageChange||(()=>{});this.pages=[''];this.page=0;this.textKey='';this.measureContext=document.createElement('canvas').getContext('2d');
+      this.onPageChange=options.onPageChange||(()=>{});this.pages=[''];this.page=0;this.textKey='';this.failedImages=new Set();this.measureContext=document.createElement('canvas').getContext('2d');
       element.classList.add('live-scene');element.setAttribute('role','img');
     }
     setUi(config){this.ui=config;this.key='';if(this.input)this.render(...this.input);}
@@ -28,19 +28,41 @@
       }
       this.setPage(this.page);
     }
+    preload(paths){
+      const key=paths.join('|');let entry=this.cache.get(key);if(entry)return entry;
+      entry={ready:false,url:''};
+      entry.promise=(async()=>{
+        for(const url of paths){
+          const ok=await new Promise(resolve=>{const full=new Image();full.decoding='async';full.onload=()=>resolve(true);full.onerror=()=>resolve(false);full.src=url;});
+          if(ok){entry.ready=true;entry.url=url;return url;}
+        }
+        return '';
+      })();this.cache.set(key,entry);
+      if(this.cache.size>100)this.cache.delete(this.cache.keys().next().value);
+      return entry;
+    }
+    imageFailure(item,ticket){
+      if(ticket!==this.ticket)return;
+      this.failedImages.add(item.id||item.file||item.thumb);
+      this.element.dataset.failedImages=String(this.failedImages.size);
+      if(this.loadWarning){this.loadWarning.hidden=false;this.loadWarning.textContent=`${this.failedImages.size} 张图片加载失败，可刷新重试；已加载的画面与台词仍可查看。`;}
+    }
     image(item,attributes,ticket){
       const image=svg('image',{...attributes,preserveAspectRatio:'none'}),file=this.resolve(item.file||item.thumb),thumb=this.resolve(item.thumb||item.file);
       image.dataset.asset=item.id||'';
-      const cached=this.cache.get(file);image.setAttribute('href',cached?.ready?file:thumb);
-      image.addEventListener('error',()=>{image.classList.add('layer-unavailable');});
-      if(file&&file!==thumb&&!cached?.ready){
-        let entry=cached;
-        if(!entry){
-          entry={ready:false,failed:false};entry.promise=new Promise(resolve=>{const full=new Image();full.decoding='async';full.onload=()=>{entry.ready=true;resolve(true);};full.onerror=()=>{entry.failed=true;resolve(false);};full.src=file;});this.cache.set(file,entry);
-          if(this.cache.size>100)this.cache.delete(this.cache.keys().next().value);
-        }
-        entry.promise.then(ok=>{if(ticket===this.ticket&&image.isConnected&&ok){image.setAttribute('href',file);image.classList.remove('layer-unavailable');}});
-      }
+      const paths=[file,...(item.fallbacks||[]).map(path=>this.resolve(path))].filter(Boolean);
+      if(file?.startsWith('https://raw.githubusercontent.com/'))paths.push(file.replace('https://raw.githubusercontent.com/','https://cdn.jsdelivr.net/gh/').replace('/main/','@main/'));
+      const fullPaths=[...new Set(paths)].filter(path=>path!==thumb),entry=fullPaths.length?this.preload(fullPaths):null,bad=new Set();
+      image.setAttribute('href',entry?.url||thumb);
+      const update=url=>{
+        if(ticket!==this.ticket||!image.isConnected)return;
+        const next=[url,thumb].find(path=>path&&!bad.has(path));
+        if(next){if(image.getAttribute('href')!==next)image.setAttribute('href',next);}
+        else{image.classList.add('layer-unavailable');this.imageFailure(item,ticket);}
+      };
+      image.addEventListener('error',()=>{bad.add(image.getAttribute('href'));if(entry)entry.promise.then(update);else update('');});
+      image.addEventListener('load',()=>image.classList.remove('layer-unavailable'));
+      if(entry)entry.promise.then(update);
       return image;
     }
     tint(defs,item,index){
@@ -58,7 +80,7 @@
       const ui=baseUi?.variants?.[variant]||baseUi,key=JSON.stringify([plan,context.work,ui]);
       const ticket=key===this.key?this.ticket:++this.ticket;
       if(key!==this.key){
-        this.key=key;this.element.replaceChildren();
+        this.key=key;this.element.replaceChildren();this.failedImages.clear();this.element.dataset.failedImages='0';
         const screen=svg('svg',{viewBox:'0 0 1280 720','aria-hidden':'true',focusable:'false',class:'live-scene-canvas'}),defs=svg('defs');screen.append(defs,svg('rect',{width:1280,height:720,fill:'#201e26'}));
         const drawLayer=(item,index)=>{
           const group=svg('g',{transform:item.transform,opacity:item.opacity,'data-slot':item.slot,'data-asset':item.asset||'',class:'rendered-layer'}),filter=this.tint(defs,item,index);
@@ -77,13 +99,14 @@
         const foreign=svg('foreignObject',{x:ui?.text?.x||340,y:ui?.text?.y||559,width:ui?.text?.width||875,height:variant==='full'?560:150,class:'screen-dialogue'});
         this.textGeometry={width:Number(foreign.getAttribute('width')),height:Number(foreign.getAttribute('height'))};
         const body=document.createElement('div');body.className='screen-message';this.name=document.createElement('div');this.name.className='screen-speaker';this.text=document.createElement('div');this.text.className='screen-quote';body.append(this.name,this.text);foreign.append(body);screen.append(foreign);
-        if(!plan.layers.length){const empty=document.createElement('p');empty.className='screen-empty';empty.textContent=plan.missing.length?'这段图片暂未能匹配':'这段暂无可确认的画面';this.element.append(empty);}
+        if(!plan.hasScene&&plan.status!=='ready'){const empty=document.createElement('p');empty.className='screen-empty';empty.textContent=layout.statusText(plan);this.element.append(empty);}
         this.element.append(screen);this.screen=screen;
+        this.loadWarning=document.createElement('p');this.loadWarning.className='screen-load-note';this.loadWarning.hidden=true;this.loadWarning.setAttribute('role','status');this.element.append(this.loadWarning);
       }
       const name=context.kind===0?context.speaker.name:'';this.name.textContent=name;this.name.hidden=!name;
       this.text.style.fontSize=Math.max(18,Math.min(40,layout.number(plan.message.fontsizew,24)))+'px';this.paginateText(context.text,name);
       this.element.setAttribute('aria-label',[context.title,name,context.text].filter(Boolean).join('，'));
-      this.element.dataset.approximate=String(plan.approximate);this.element.dataset.layers=String(plan.layers.length);
+      this.element.dataset.approximate=String(plan.approximate);this.element.dataset.layers=String(plan.layers.length);this.element.dataset.status=plan.status;
       return plan;
     }
   }
